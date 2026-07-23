@@ -13,19 +13,25 @@ const menuItems = [
   {
     key: "/documents",
     icon: <FileTextOutlined />,
-    label: "文档管理",
-    disabled: true,
+    label: <Link to="/documents">文档管理</Link>,
   },
   {
     key: "/chat",
     icon: <MessageOutlined />,
-    label: "知识问答",
-    disabled: true,
+    label: <Link to="/chat">知识问答</Link>,
   },
 ];
 
+function resolveSelectedKey(pathname: string): string {
+  // /documents/xxx 也保持"文档管理"高亮
+  if (pathname.startsWith("/documents")) return "/documents";
+  if (pathname.startsWith("/chat")) return "/chat";
+  return "/";
+}
+
 export function BasicLayout() {
   const location = useLocation();
+  const selectedKey = resolveSelectedKey(location.pathname);
 
   return (
     <Layout style={{ minHeight: "100vh" }}>
@@ -44,7 +50,7 @@ export function BasicLayout() {
         <Menu
           theme="dark"
           mode="inline"
-          selectedKeys={[location.pathname]}
+          selectedKeys={[selectedKey]}
           items={menuItems}
         />
       </Sider>

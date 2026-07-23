@@ -62,8 +62,8 @@ class Settings(BaseSettings):
     # ===== Chat 模型（DashScope OpenAI 兼容协议）=====
     # 默认与 embedding 同 base_url，方便使用
     chat_api_key: str = ""
-    chat_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-    chat_model: str = "qwen-plus"
+    chat_base_url: str = "https://api.deepseek.com"
+    chat_model: str = "deepseek-chat"
 
     # ===== 检索与问答 =====
     # 检索 Top-K：交给 LLM 的候选 chunk 数量

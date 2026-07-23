@@ -68,9 +68,7 @@ class DocumentChunkRepository:
         stmt = delete(DocumentChunk).where(DocumentChunk.id.in_(list(chunk_ids)))
         await self.session.execute(stmt)
 
-    async def list_all_by_document(
-        self, document_id: UUID
-    ) -> list[DocumentChunk]:
+    async def list_all_by_document(self, document_id: UUID) -> list[DocumentChunk]:
         """拉取一篇文档的全部 chunks。
 
         增量索引比对旧 chunk_hash 用；文档 chunks 数量上限受 splitter 控制
@@ -123,8 +121,6 @@ class DocumentChunkRepository:
         self,
         query: str,
         top_k: int,
-        *,
-        permission_tags: list[str] | None = None,
     ) -> list[tuple[DocumentChunk, float]]:
         """中文全文检索 Top-K：plainto_tsquery + ts_rank。
 
@@ -132,22 +128,17 @@ class DocumentChunkRepository:
         - plainto_tsquery：自动把多个词 AND 起来，对用户输入容错最好
           （"差旅 报销"和"差旅报销"都会切成同一组 token）
         - 仅命中 status='ready' 文档，避免拿到尚未完成入库的脏 chunk
-        - permission_tags：用户有效权限标签；None / 含 "*" 不限；其他按数组重叠 + 空标签公开
+        - 返回 (chunk, ts_rank) 列表，ts_rank 越大越相关
         """
         tsquery = func.plainto_tsquery("chinese_zh", query)
         rank_expr = func.ts_rank(DocumentChunk.content_tsv, tsquery)
-        conditions: list[ColumnElement[bool]] = [
-            Document.status == "ready",
-            DocumentChunk.content_tsv.op("@@")(tsquery),
-        ]
-        perm_where = _permission_where(permission_tags)
-        if perm_where is not None:
-            conditions.append(perm_where)
-
         stmt = (
             select(DocumentChunk, rank_expr.label("rank"))
             .join(Document, Document.id == DocumentChunk.document_id)
-            .where(and_(*conditions))
+            .where(
+                Document.status == "ready",
+                DocumentChunk.content_tsv.op("@@")(tsquery),
+            )
             .order_by(rank_expr.desc())
             .limit(top_k)
             .options(selectinload(DocumentChunk.document))
@@ -159,27 +150,19 @@ class DocumentChunkRepository:
         self,
         query_embedding: list[float],
         top_k: int,
-        *,
-        permission_tags: list[str] | None = None,
     ) -> list[tuple[DocumentChunk, float]]:
         """按 cosine 距离做 Top-K 向量检索。
 
         - 仅检索状态为 ready 的文档（避免拿到尚未完成入库的脏 chunk）
-        - permission_tags：用户有效权限标签；None / 含 "*" 不限；其他按数组重叠 + 空标签公开
         - 返回 (chunk, distance) 列表，distance 越小越相似（pgvector cosine_distance）
         - 用 selectinload 把所属 Document 一并加载，方便上层直接读 document.name
-          而不会再发 N 次 lazy load 查询
+        而不会再发 N 次 lazy load 查询
         """
         distance = DocumentChunk.embedding.cosine_distance(query_embedding)
-        conditions: list[ColumnElement[bool]] = [Document.status == "ready"]
-        perm_where = _permission_where(permission_tags)
-        if perm_where is not None:
-            conditions.append(perm_where)
-
         stmt = (
             select(DocumentChunk, distance.label("distance"))
             .join(Document, Document.id == DocumentChunk.document_id)
-            .where(and_(*conditions))
+            .where(Document.status == "ready")
             .order_by(distance.asc())
             .limit(top_k)
             .options(selectinload(DocumentChunk.document))

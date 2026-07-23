@@ -5,6 +5,369 @@ export type ClientOptions = {
 };
 
 /**
+ * AgentStep
+ *
+ * Agentic RAG 单轮决策 + 观察快照。
+ *
+ * plan_retrieval 先填决策字段（round / action / reason / route / query），
+ * retrieve 跑完后 observe_context 回填观察字段（retrieved_count / top_score / sufficient）。
+ */
+export type AgentStep = {
+    /**
+     * Round
+     */
+    round: number;
+    /**
+     * Action
+     */
+    action: 'initial' | 'proceed' | 'rewrite_query' | 'switch_route' | 'refuse';
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Route
+     */
+    route: 'original' | 'rewrite' | 'hyde' | 'multi_query';
+    /**
+     * Query
+     */
+    query: string;
+    /**
+     * Retrieved Count
+     */
+    retrieved_count?: number | null;
+    /**
+     * Top Score
+     */
+    top_score?: number | null;
+    /**
+     * Sufficient
+     */
+    sufficient?: boolean | null;
+};
+
+/**
+ * Body_uploadDocument
+ */
+export type BodyUploadDocument = {
+    /**
+     * File
+     *
+     * 待上传文档（PDF / DOCX / Markdown / HTML）
+     */
+    file: Blob | File;
+};
+
+/**
+ * ChatRequest
+ */
+export type ChatRequest = {
+    /**
+     * Question
+     */
+    question: string;
+};
+
+/**
+ * CitationRead
+ *
+ * assistant 消息引用的 chunk 快照。
+ *
+ * document_id / chunk_id 可能为空（原文档 / chunk 已被删除）。
+ */
+export type CitationRead = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Ordinal
+     */
+    ordinal: number;
+    /**
+     * Document Id
+     */
+    document_id?: string | null;
+    /**
+     * Chunk Id
+     */
+    chunk_id?: string | null;
+    /**
+     * Document Name
+     */
+    document_name: string;
+    /**
+     * Page No
+     */
+    page_no?: number | null;
+    /**
+     * Quote
+     */
+    quote: string;
+    retrieval_meta?: RetrievalMeta | null;
+};
+
+/**
+ * ConversationCreate
+ */
+export type ConversationCreate = {
+    /**
+     * Title
+     */
+    title?: string;
+};
+
+/**
+ * ConversationDetail
+ *
+ * 会话详情：会话本身 + 历史消息（含引用）。
+ */
+export type ConversationDetail = {
+    conversation: ConversationRead;
+    /**
+     * Messages
+     */
+    messages: Array<MessageRead>;
+};
+
+/**
+ * ConversationRead
+ */
+export type ConversationRead = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * DocumentChunkDetail
+ *
+ * chunk 详情：返回完整 content。
+ */
+export type DocumentChunkDetail = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Document Id
+     */
+    document_id: string;
+    /**
+     * Chunk Index
+     */
+    chunk_index: number;
+    /**
+     * Page No
+     */
+    page_no?: number | null;
+    /**
+     * Section Path
+     */
+    section_path?: string | null;
+    /**
+     * Content
+     */
+    content: string;
+    /**
+     * Char Count
+     */
+    char_count: number;
+    /**
+     * Chunk Hash
+     */
+    chunk_hash: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * DocumentChunkListResponse
+ */
+export type DocumentChunkListResponse = {
+    /**
+     * Items
+     */
+    items: Array<DocumentChunkRead>;
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Page Size
+     */
+    page_size: number;
+    stats?: DocumentChunkStats | null;
+};
+
+/**
+ * DocumentChunkRead
+ *
+ * chunk 列表项。content_excerpt 已在 API 层截断到固定长度。
+ */
+export type DocumentChunkRead = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Chunk Index
+     */
+    chunk_index: number;
+    /**
+     * Page No
+     */
+    page_no?: number | null;
+    /**
+     * Section Path
+     */
+    section_path?: string | null;
+    /**
+     * Content Excerpt
+     */
+    content_excerpt: string;
+    /**
+     * Char Count
+     */
+    char_count: number;
+    /**
+     * Chunk Hash
+     */
+    chunk_hash: string;
+};
+
+/**
+ * DocumentChunkStats
+ *
+ * 切分统计：展示 chunk_size / overlap 配置对切分结果的影响。
+ */
+export type DocumentChunkStats = {
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Avg Length
+     */
+    avg_length: number;
+    /**
+     * Min Length
+     */
+    min_length: number;
+    /**
+     * Max Length
+     */
+    max_length: number;
+};
+
+/**
+ * DocumentListResponse
+ */
+export type DocumentListResponse = {
+    /**
+     * Items
+     */
+    items: Array<DocumentRead>;
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Page Size
+     */
+    page_size: number;
+};
+
+/**
+ * DocumentRead
+ */
+export type DocumentRead = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * File Hash
+     */
+    file_hash: string;
+    /**
+     * Mime Type
+     */
+    mime_type: string;
+    /**
+     * Size
+     */
+    size: number;
+    /**
+     * Status
+     */
+    status: 'uploading' | 'parsing' | 'indexing' | 'ready' | 'failed';
+    /**
+     * Error Message
+     */
+    error_message?: string | null;
+    /**
+     * Version
+     */
+    version?: number;
+    latest_task?: IngestionTaskRead | null;
+    /**
+     * Permission Tags
+     */
+    permission_tags?: Array<string>;
+    /**
+     * Created By
+     */
+    created_by?: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * HTTPValidationError
+ */
+export type HttpValidationError = {
+    /**
+     * Detail
+     */
+    detail?: Array<ValidationError>;
+};
+
+/**
  * HealthStatus
  */
 export type HealthStatus = {
@@ -16,6 +379,179 @@ export type HealthStatus = {
      * Detail
      */
     detail?: string | null;
+};
+
+/**
+ * IngestionTaskRead
+ *
+ * 单条入库任务快照（详情页"最近一次任务"卡片用）。
+ */
+export type IngestionTaskRead = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Task Type
+     */
+    task_type: 'ingest' | 'reindex';
+    /**
+     * Status
+     */
+    status: 'pending' | 'running' | 'success' | 'failed';
+    /**
+     * Retry Count
+     */
+    retry_count: number;
+    /**
+     * Error Message
+     */
+    error_message?: string | null;
+    /**
+     * Progress Total
+     */
+    progress_total: number;
+    /**
+     * Progress Done
+     */
+    progress_done: number;
+    /**
+     * Started At
+     */
+    started_at?: string | null;
+    /**
+     * Finished At
+     */
+    finished_at?: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * MessageRead
+ */
+export type MessageRead = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Role
+     */
+    role: 'user' | 'assistant' | 'system';
+    /**
+     * Content
+     */
+    content: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Citations
+     */
+    citations?: Array<CitationRead>;
+    query_route?: QueryRouteRead | null;
+    /**
+     * Agent Steps
+     */
+    agent_steps?: Array<AgentStep> | null;
+};
+
+/**
+ * QueryRouteRead
+ *
+ * Query 优化的调试快照。仅 assistant 消息会带，前端用于渲染调试面板。
+ */
+export type QueryRouteRead = {
+    /**
+     * Route
+     */
+    route: 'original' | 'rewrite' | 'hyde' | 'multi_query';
+    /**
+     * Query
+     */
+    query: string;
+    /**
+     * Rewritten Query
+     */
+    rewritten_query?: string | null;
+    /**
+     * Hyde Answer
+     */
+    hyde_answer?: string | null;
+    /**
+     * Multi Queries
+     */
+    multi_queries?: Array<string> | null;
+};
+
+/**
+ * RetrievalMeta
+ *
+ * 混合检索调试元数据。
+ *
+ * - sources：该 chunk 命中的检索路（vector / keyword），两路都命中即"混合"
+ * - *_rank：在该路召回结果中的名次（从 1 开始），用于复盘排序
+ * - vector_score：cosine similarity，绝对值有意义，做拒答阈值用
+ * - keyword_score：ts_rank，相对值，跨 query 不可比
+ * - rrf_score：两路融合分，仅在同一次检索内可比
+ */
+export type RetrievalMeta = {
+    /**
+     * Sources
+     */
+    sources?: Array<string>;
+    /**
+     * Vector Rank
+     */
+    vector_rank?: number | null;
+    /**
+     * Vector Score
+     */
+    vector_score?: number | null;
+    /**
+     * Keyword Rank
+     */
+    keyword_rank?: number | null;
+    /**
+     * Keyword Score
+     */
+    keyword_score?: number | null;
+    /**
+     * Rrf Score
+     */
+    rrf_score?: number | null;
+};
+
+/**
+ * ValidationError
+ */
+export type ValidationError = {
+    /**
+     * Location
+     */
+    loc: Array<string | number>;
+    /**
+     * Message
+     */
+    msg: string;
+    /**
+     * Error Type
+     */
+    type: string;
+    /**
+     * Input
+     */
+    input?: unknown;
+    /**
+     * Context
+     */
+    ctx?: {
+        [key: string]: unknown;
+    };
 };
 
 export type HealthAppData = {
@@ -65,3 +601,349 @@ export type HealthCosResponses = {
 };
 
 export type HealthCosResponse = HealthCosResponses[keyof HealthCosResponses];
+
+export type ListDocumentsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Page
+         */
+        page?: number;
+        /**
+         * Page Size
+         */
+        page_size?: number;
+        /**
+         * Status
+         *
+         * 按文档状态筛选
+         */
+        status?: 'uploading' | 'parsing' | 'indexing' | 'ready' | 'failed' | null;
+    };
+    url: '/api/documents';
+};
+
+export type ListDocumentsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListDocumentsError = ListDocumentsErrors[keyof ListDocumentsErrors];
+
+export type ListDocumentsResponses = {
+    /**
+     * Successful Response
+     */
+    200: DocumentListResponse;
+};
+
+export type ListDocumentsResponse = ListDocumentsResponses[keyof ListDocumentsResponses];
+
+export type UploadDocumentData = {
+    body: BodyUploadDocument;
+    path?: never;
+    query?: never;
+    url: '/api/documents';
+};
+
+export type UploadDocumentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UploadDocumentError = UploadDocumentErrors[keyof UploadDocumentErrors];
+
+export type UploadDocumentResponses = {
+    /**
+     * Successful Response
+     */
+    201: DocumentRead;
+};
+
+export type UploadDocumentResponse = UploadDocumentResponses[keyof UploadDocumentResponses];
+
+export type DeleteDocumentData = {
+    body?: never;
+    path: {
+        /**
+         * Document Id
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/api/documents/{document_id}';
+};
+
+export type DeleteDocumentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteDocumentError = DeleteDocumentErrors[keyof DeleteDocumentErrors];
+
+export type DeleteDocumentResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteDocumentResponse = DeleteDocumentResponses[keyof DeleteDocumentResponses];
+
+export type GetDocumentData = {
+    body?: never;
+    path: {
+        /**
+         * Document Id
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/api/documents/{document_id}';
+};
+
+export type GetDocumentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetDocumentError = GetDocumentErrors[keyof GetDocumentErrors];
+
+export type GetDocumentResponses = {
+    /**
+     * Successful Response
+     */
+    200: DocumentRead;
+};
+
+export type GetDocumentResponse = GetDocumentResponses[keyof GetDocumentResponses];
+
+export type RetryDocumentData = {
+    body?: never;
+    path: {
+        /**
+         * Document Id
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/api/documents/{document_id}/retry';
+};
+
+export type RetryDocumentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RetryDocumentError = RetryDocumentErrors[keyof RetryDocumentErrors];
+
+export type RetryDocumentResponses = {
+    /**
+     * Successful Response
+     */
+    200: DocumentRead;
+};
+
+export type RetryDocumentResponse = RetryDocumentResponses[keyof RetryDocumentResponses];
+
+export type DownloadDocumentData = {
+    body?: never;
+    path: {
+        /**
+         * Document Id
+         */
+        document_id: string;
+    };
+    query?: {
+        /**
+         * Download
+         *
+         * 1=强制下载, 0=尝试内联预览
+         */
+        download?: number;
+    };
+    url: '/api/documents/{document_id}/file';
+};
+
+export type DownloadDocumentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DownloadDocumentError = DownloadDocumentErrors[keyof DownloadDocumentErrors];
+
+export type DownloadDocumentResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type ListDocumentChunksData = {
+    body?: never;
+    path: {
+        /**
+         * Document Id
+         */
+        document_id: string;
+    };
+    query?: {
+        /**
+         * Page
+         */
+        page?: number;
+        /**
+         * Page Size
+         */
+        page_size?: number;
+    };
+    url: '/api/documents/{document_id}/chunks';
+};
+
+export type ListDocumentChunksErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListDocumentChunksError = ListDocumentChunksErrors[keyof ListDocumentChunksErrors];
+
+export type ListDocumentChunksResponses = {
+    /**
+     * Successful Response
+     */
+    200: DocumentChunkListResponse;
+};
+
+export type ListDocumentChunksResponse = ListDocumentChunksResponses[keyof ListDocumentChunksResponses];
+
+export type GetDocumentChunkData = {
+    body?: never;
+    path: {
+        /**
+         * Document Id
+         */
+        document_id: string;
+        /**
+         * Chunk Id
+         */
+        chunk_id: string;
+    };
+    query?: never;
+    url: '/api/documents/{document_id}/chunks/{chunk_id}';
+};
+
+export type GetDocumentChunkErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetDocumentChunkError = GetDocumentChunkErrors[keyof GetDocumentChunkErrors];
+
+export type GetDocumentChunkResponses = {
+    /**
+     * Successful Response
+     */
+    200: DocumentChunkDetail;
+};
+
+export type GetDocumentChunkResponse = GetDocumentChunkResponses[keyof GetDocumentChunkResponses];
+
+export type CreateConversationData = {
+    body: ConversationCreate;
+    path?: never;
+    query?: never;
+    url: '/api/conversations';
+};
+
+export type CreateConversationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateConversationError = CreateConversationErrors[keyof CreateConversationErrors];
+
+export type CreateConversationResponses = {
+    /**
+     * Successful Response
+     */
+    201: ConversationRead;
+};
+
+export type CreateConversationResponse = CreateConversationResponses[keyof CreateConversationResponses];
+
+export type GetConversationData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/conversations/{conversation_id}';
+};
+
+export type GetConversationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetConversationError = GetConversationErrors[keyof GetConversationErrors];
+
+export type GetConversationResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConversationDetail;
+};
+
+export type GetConversationResponse = GetConversationResponses[keyof GetConversationResponses];
+
+export type StreamChatData = {
+    body: ChatRequest;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/conversations/{conversation_id}/chat';
+};
+
+export type StreamChatErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type StreamChatError = StreamChatErrors[keyof StreamChatErrors];
+
+export type StreamChatResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
