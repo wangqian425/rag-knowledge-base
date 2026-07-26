@@ -1,5 +1,3 @@
-"""评测相关请求 / 响应模型（第 10 章）。"""
-
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
@@ -30,7 +28,9 @@ class EvaluationRunCreate(BaseModel):
     """创建 run 的请求体。dataset_name 不带后缀（如 `seed`）。"""
 
     name: str = Field(min_length=1, max_length=256, description="便于回看的 run 名称")
-    dataset_name: str = Field(min_length=1, max_length=128, description="评测集文件名（不带 .jsonl）")
+    dataset_name: str = Field(
+        min_length=1, max_length=128, description="评测集文件名（不带 .jsonl）"
+    )
 
 
 class EvaluationRunRead(BaseModel):
@@ -151,8 +151,6 @@ class EvaluationItemUpdate(BaseModel):
 
 
 class DatasetInfo(BaseModel):
-    """评测集列表元素：name + size。"""
-
     name: str
     size: int
 

@@ -97,7 +97,7 @@ class Settings(BaseSettings):
     # 关掉后 rerank 节点直接透传，作为有/无精排的对比开关
     rerank_enabled: bool = True
     # DashScope rerank 端点，不是标准 OpenAI API
-    rerank_base_url: str = "https://dashscope.aliyuncs.com/compatible-api/v1/reranks"
+    rerank_base_url: str
     rerank_model: str = "qwen3-rerank"
     # 留空时复用 chat_api_key（同一份 DashScope key，避免重复配置）
     rerank_api_key: str = ""

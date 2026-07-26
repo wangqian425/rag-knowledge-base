@@ -1,8 +1,3 @@
-"""users 表访问层。
-
-约定同其它 repo：不负责 commit，事务边界由 service 控制。
-"""
-
 from uuid import UUID
 
 from sqlalchemy import func, select

@@ -132,6 +132,54 @@ export type ConversationDetail = {
 };
 
 /**
+ * ConversationListItem
+ *
+ * 会话列表元素：侧栏渲染用，比 ConversationRead 多带 message_count。
+ */
+export type ConversationListItem = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Message Count
+     */
+    message_count: number;
+};
+
+/**
+ * ConversationPage
+ *
+ * 会话列表分页响应。统一 page/page_size 风格，与第 3 章文档列表一致。
+ */
+export type ConversationPage = {
+    /**
+     * Items
+     */
+    items: Array<ConversationListItem>;
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Page Size
+     */
+    page_size: number;
+};
+
+/**
  * ConversationRead
  */
 export type ConversationRead = {
@@ -151,6 +199,30 @@ export type ConversationRead = {
      * Updated At
      */
     updated_at: string;
+};
+
+/**
+ * DatasetInfo
+ */
+export type DatasetInfo = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Size
+     */
+    size: number;
+};
+
+/**
+ * DatasetListResponse
+ */
+export type DatasetListResponse = {
+    /**
+     * Items
+     */
+    items: Array<DatasetInfo>;
 };
 
 /**
@@ -358,6 +430,393 @@ export type DocumentRead = {
 };
 
 /**
+ * EvaluationItemPage
+ */
+export type EvaluationItemPage = {
+    /**
+     * Items
+     */
+    items: Array<EvaluationItemRead>;
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Page Size
+     */
+    page_size: number;
+};
+
+/**
+ * EvaluationItemRead
+ *
+ * 单条 case 的输入快照 + 实际输出 + 指标 + Bad Case 归因。
+ */
+export type EvaluationItemRead = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Run Id
+     */
+    run_id: string;
+    /**
+     * Case Id
+     */
+    case_id: string;
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Expected Answer
+     */
+    expected_answer: string;
+    /**
+     * Expected Document Names
+     */
+    expected_document_names?: Array<string>;
+    /**
+     * Expected Keywords
+     */
+    expected_keywords?: Array<string>;
+    /**
+     * Should Refuse
+     */
+    should_refuse: boolean;
+    /**
+     * Tags
+     */
+    tags?: Array<string>;
+    /**
+     * Actual Answer
+     */
+    actual_answer: string;
+    /**
+     * Actual Refused
+     */
+    actual_refused: boolean;
+    /**
+     * Citations
+     */
+    citations?: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * Retrieved Chunks Meta
+     */
+    retrieved_chunks_meta?: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * Query Route
+     */
+    query_route?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Agent Steps
+     */
+    agent_steps?: Array<{
+        [key: string]: unknown;
+    }> | null;
+    /**
+     * Verify Result
+     */
+    verify_result?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Trace Id
+     */
+    trace_id?: string | null;
+    /**
+     * Latency Ms
+     */
+    latency_ms: number;
+    /**
+     * First Token Latency Ms
+     */
+    first_token_latency_ms?: number | null;
+    /**
+     * Error Message
+     */
+    error_message?: string | null;
+    /**
+     * Faithfulness
+     */
+    faithfulness?: number | null;
+    /**
+     * Answer Relevancy
+     */
+    answer_relevancy?: number | null;
+    /**
+     * Context Precision
+     */
+    context_precision?: number | null;
+    /**
+     * Context Recall
+     */
+    context_recall?: number | null;
+    /**
+     * Citation Hit
+     */
+    citation_hit?: boolean | null;
+    /**
+     * Refusal Correct
+     */
+    refusal_correct: boolean;
+    /**
+     * Is Bad Case
+     */
+    is_bad_case: boolean;
+    /**
+     * Bad Case Category
+     */
+    bad_case_category?: 'document_parse_failed' | 'chunk_split_bad' | 'embedding_recall_miss' | 'keyword_recall_miss' | 'rrf_fusion_error' | 'rerank_order_error' | 'context_judge_too_loose' | 'context_judge_too_strict' | 'prompt_constraint_weak' | 'generation_off_context' | 'citation_parse_failed' | 'permission_filter_error' | 'other' | null;
+    /**
+     * Bad Case Note
+     */
+    bad_case_note?: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * EvaluationItemUpdate
+ *
+ * 前端覆盖 Bad Case 归因。
+ *
+ * 传 `is_bad_case=null` 时保持原值；显式传 `is_bad_case=false` 可手动把
+ * 误判的 case 标回"非 Bad Case"。
+ */
+export type EvaluationItemUpdate = {
+    /**
+     * Bad Case Category
+     */
+    bad_case_category?: 'document_parse_failed' | 'chunk_split_bad' | 'embedding_recall_miss' | 'keyword_recall_miss' | 'rrf_fusion_error' | 'rerank_order_error' | 'context_judge_too_loose' | 'context_judge_too_strict' | 'prompt_constraint_weak' | 'generation_off_context' | 'citation_parse_failed' | 'permission_filter_error' | 'other' | null;
+    /**
+     * Bad Case Note
+     */
+    bad_case_note?: string | null;
+    /**
+     * Is Bad Case
+     */
+    is_bad_case?: boolean | null;
+};
+
+/**
+ * EvaluationRunCreate
+ *
+ * 创建 run 的请求体。dataset_name 不带后缀（如 `seed`）。
+ */
+export type EvaluationRunCreate = {
+    /**
+     * Name
+     *
+     * 便于回看的 run 名称
+     */
+    name: string;
+    /**
+     * Dataset Name
+     *
+     * 评测集文件名（不带 .jsonl）
+     */
+    dataset_name: string;
+};
+
+/**
+ * EvaluationRunListItem
+ *
+ * 列表元素：与 Read 一致字段，提取出来后续可裁字段也方便。
+ */
+export type EvaluationRunListItem = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Dataset Name
+     */
+    dataset_name: string;
+    /**
+     * Dataset Size
+     */
+    dataset_size: number;
+    /**
+     * Status
+     */
+    status: 'running' | 'completed' | 'failed';
+    /**
+     * Progress Total
+     */
+    progress_total: number;
+    /**
+     * Progress Completed
+     */
+    progress_completed: number;
+    /**
+     * Progress Failed
+     */
+    progress_failed: number;
+    /**
+     * Faithfulness
+     */
+    faithfulness?: number | null;
+    /**
+     * Answer Relevancy
+     */
+    answer_relevancy?: number | null;
+    /**
+     * Context Precision
+     */
+    context_precision?: number | null;
+    /**
+     * Context Recall
+     */
+    context_recall?: number | null;
+    /**
+     * Citation Hit Rate
+     */
+    citation_hit_rate?: number | null;
+    /**
+     * Refusal Accuracy
+     */
+    refusal_accuracy?: number | null;
+    /**
+     * Avg Latency Ms
+     */
+    avg_latency_ms?: number | null;
+    /**
+     * Avg First Token Latency Ms
+     */
+    avg_first_token_latency_ms?: number | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * EvaluationRunPage
+ */
+export type EvaluationRunPage = {
+    /**
+     * Items
+     */
+    items: Array<EvaluationRunListItem>;
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Page Size
+     */
+    page_size: number;
+};
+
+/**
+ * EvaluationRunRead
+ */
+export type EvaluationRunRead = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Dataset Name
+     */
+    dataset_name: string;
+    /**
+     * Dataset Size
+     */
+    dataset_size: number;
+    /**
+     * Status
+     */
+    status: 'running' | 'completed' | 'failed';
+    /**
+     * Progress Total
+     */
+    progress_total: number;
+    /**
+     * Progress Completed
+     */
+    progress_completed: number;
+    /**
+     * Progress Failed
+     */
+    progress_failed: number;
+    /**
+     * Faithfulness
+     */
+    faithfulness?: number | null;
+    /**
+     * Answer Relevancy
+     */
+    answer_relevancy?: number | null;
+    /**
+     * Context Precision
+     */
+    context_precision?: number | null;
+    /**
+     * Context Recall
+     */
+    context_recall?: number | null;
+    /**
+     * Citation Hit Rate
+     */
+    citation_hit_rate?: number | null;
+    /**
+     * Refusal Accuracy
+     */
+    refusal_accuracy?: number | null;
+    /**
+     * Avg Latency Ms
+     */
+    avg_latency_ms?: number | null;
+    /**
+     * Avg First Token Latency Ms
+     */
+    avg_first_token_latency_ms?: number | null;
+    /**
+     * Error Message
+     */
+    error_message?: string | null;
+    /**
+     * Started At
+     */
+    started_at?: string | null;
+    /**
+     * Finished At
+     */
+    finished_at?: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
  * HTTPValidationError
  */
 export type HttpValidationError = {
@@ -458,6 +917,15 @@ export type MessageRead = {
      * Agent Steps
      */
     agent_steps?: Array<AgentStep> | null;
+    verify_result?: VerifyResultRead | null;
+    /**
+     * Trace Id
+     */
+    trace_id?: string | null;
+    /**
+     * Trace Url
+     */
+    trace_url?: string | null;
 };
 
 /**
@@ -524,6 +992,10 @@ export type RetrievalMeta = {
      * Rrf Score
      */
     rrf_score?: number | null;
+    /**
+     * Rerank Score
+     */
+    rerank_score?: number | null;
 };
 
 /**
@@ -552,6 +1024,25 @@ export type ValidationError = {
     ctx?: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * VerifyResultRead
+ *
+ * answer_verifier 校验结果，落库到 messages.extra_metadata.verify_result。
+ *
+ * - verified=True：答案被引用片段支撑；reason 通常为空
+ * - verified=False：触发拒答替换（service 层覆盖 answer/refused），reason 写入失败原因
+ */
+export type VerifyResultRead = {
+    /**
+     * Verified
+     */
+    verified: boolean;
+    /**
+     * Reason
+     */
+    reason?: string | null;
 };
 
 export type HealthAppData = {
@@ -865,6 +1356,40 @@ export type GetDocumentChunkResponses = {
 
 export type GetDocumentChunkResponse = GetDocumentChunkResponses[keyof GetDocumentChunkResponses];
 
+export type ListConversationsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Page
+         */
+        page?: number;
+        /**
+         * Page Size
+         */
+        page_size?: number;
+    };
+    url: '/api/conversations';
+};
+
+export type ListConversationsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListConversationsError = ListConversationsErrors[keyof ListConversationsErrors];
+
+export type ListConversationsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConversationPage;
+};
+
+export type ListConversationsResponse = ListConversationsResponses[keyof ListConversationsResponses];
+
 export type CreateConversationData = {
     body: ConversationCreate;
     path?: never;
@@ -889,6 +1414,36 @@ export type CreateConversationResponses = {
 };
 
 export type CreateConversationResponse = CreateConversationResponses[keyof CreateConversationResponses];
+
+export type DeleteConversationData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/conversations/{conversation_id}';
+};
+
+export type DeleteConversationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteConversationError = DeleteConversationErrors[keyof DeleteConversationErrors];
+
+export type DeleteConversationResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteConversationResponse = DeleteConversationResponses[keyof DeleteConversationResponses];
 
 export type GetConversationData = {
     body?: never;
@@ -947,3 +1502,245 @@ export type StreamChatResponses = {
      */
     200: unknown;
 };
+
+export type ListEvaluationDatasetsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/evaluations/datasets';
+};
+
+export type ListEvaluationDatasetsResponses = {
+    /**
+     * Successful Response
+     */
+    200: DatasetListResponse;
+};
+
+export type ListEvaluationDatasetsResponse = ListEvaluationDatasetsResponses[keyof ListEvaluationDatasetsResponses];
+
+export type ListEvaluationRunsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Page
+         */
+        page?: number;
+        /**
+         * Page Size
+         */
+        page_size?: number;
+    };
+    url: '/api/evaluations/runs';
+};
+
+export type ListEvaluationRunsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListEvaluationRunsError = ListEvaluationRunsErrors[keyof ListEvaluationRunsErrors];
+
+export type ListEvaluationRunsResponses = {
+    /**
+     * Successful Response
+     */
+    200: EvaluationRunPage;
+};
+
+export type ListEvaluationRunsResponse = ListEvaluationRunsResponses[keyof ListEvaluationRunsResponses];
+
+export type CreateEvaluationRunData = {
+    body: EvaluationRunCreate;
+    path?: never;
+    query?: never;
+    url: '/api/evaluations/runs';
+};
+
+export type CreateEvaluationRunErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateEvaluationRunError = CreateEvaluationRunErrors[keyof CreateEvaluationRunErrors];
+
+export type CreateEvaluationRunResponses = {
+    /**
+     * Successful Response
+     */
+    201: EvaluationRunRead;
+};
+
+export type CreateEvaluationRunResponse = CreateEvaluationRunResponses[keyof CreateEvaluationRunResponses];
+
+export type DeleteEvaluationRunData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/evaluations/runs/{run_id}';
+};
+
+export type DeleteEvaluationRunErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteEvaluationRunError = DeleteEvaluationRunErrors[keyof DeleteEvaluationRunErrors];
+
+export type DeleteEvaluationRunResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteEvaluationRunResponse = DeleteEvaluationRunResponses[keyof DeleteEvaluationRunResponses];
+
+export type GetEvaluationRunData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/evaluations/runs/{run_id}';
+};
+
+export type GetEvaluationRunErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetEvaluationRunError = GetEvaluationRunErrors[keyof GetEvaluationRunErrors];
+
+export type GetEvaluationRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: EvaluationRunRead;
+};
+
+export type GetEvaluationRunResponse = GetEvaluationRunResponses[keyof GetEvaluationRunResponses];
+
+export type ListEvaluationItemsData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: {
+        /**
+         * Page
+         */
+        page?: number;
+        /**
+         * Page Size
+         */
+        page_size?: number;
+        /**
+         * Bad Case Only
+         */
+        bad_case_only?: boolean;
+        /**
+         * Category
+         */
+        category?: 'document_parse_failed' | 'chunk_split_bad' | 'embedding_recall_miss' | 'keyword_recall_miss' | 'rrf_fusion_error' | 'rerank_order_error' | 'context_judge_too_loose' | 'context_judge_too_strict' | 'prompt_constraint_weak' | 'generation_off_context' | 'citation_parse_failed' | 'permission_filter_error' | 'other' | null;
+    };
+    url: '/api/evaluations/runs/{run_id}/items';
+};
+
+export type ListEvaluationItemsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListEvaluationItemsError = ListEvaluationItemsErrors[keyof ListEvaluationItemsErrors];
+
+export type ListEvaluationItemsResponses = {
+    /**
+     * Successful Response
+     */
+    200: EvaluationItemPage;
+};
+
+export type ListEvaluationItemsResponse = ListEvaluationItemsResponses[keyof ListEvaluationItemsResponses];
+
+export type GetEvaluationItemData = {
+    body?: never;
+    path: {
+        /**
+         * Item Id
+         */
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/evaluations/items/{item_id}';
+};
+
+export type GetEvaluationItemErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetEvaluationItemError = GetEvaluationItemErrors[keyof GetEvaluationItemErrors];
+
+export type GetEvaluationItemResponses = {
+    /**
+     * Successful Response
+     */
+    200: EvaluationItemRead;
+};
+
+export type GetEvaluationItemResponse = GetEvaluationItemResponses[keyof GetEvaluationItemResponses];
+
+export type UpdateEvaluationItemData = {
+    body: EvaluationItemUpdate;
+    path: {
+        /**
+         * Item Id
+         */
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/evaluations/items/{item_id}';
+};
+
+export type UpdateEvaluationItemErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateEvaluationItemError = UpdateEvaluationItemErrors[keyof UpdateEvaluationItemErrors];
+
+export type UpdateEvaluationItemResponses = {
+    /**
+     * Successful Response
+     */
+    200: EvaluationItemRead;
+};
+
+export type UpdateEvaluationItemResponse = UpdateEvaluationItemResponses[keyof UpdateEvaluationItemResponses];
