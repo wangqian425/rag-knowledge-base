@@ -5,7 +5,7 @@
  * - 下方 items 表格（点行展开 Drawer 查看 case 详情 + 编辑归因）
  */
 
-import { useState } from "react";
+import { useState } from 'react'
 import {
   Alert,
   App,
@@ -21,107 +21,107 @@ import {
   Table,
   Tag,
   Typography,
-} from "antd";
-import { ArrowLeftOutlined } from "@ant-design/icons";
-import type { ColumnsType } from "antd/es/table";
-import { Link, useParams } from "react-router-dom";
+} from 'antd'
+import { ArrowLeftOutlined } from '@ant-design/icons'
+import type { ColumnsType } from 'antd/es/table'
+import { Link, useParams } from 'react-router-dom'
 import {
   type BadCaseCategory,
   useEvaluationItems,
   useEvaluationRun,
   useUpdateEvaluationItem,
-} from "@/api/evaluation";
+} from '@/api/evaluation'
 import type {
   AgentStep,
   CitationRead,
   EvaluationItemRead,
   QueryRouteRead,
   VerifyResultRead,
-} from "@/client/types.gen";
-import { MetricsCard } from "@/components/MetricsCard";
-import { BadCaseCategorySelect } from "@/components/BadCaseCategorySelect";
-import { BAD_CASE_CATEGORY_LABELS } from "@/utils/badCaseCategory";
-import { CitationList } from "@/components/CitationList";
-import { AgentStepsPanel } from "@/components/AgentStepsPanel";
-import { QueryRoutePanel } from "@/components/QueryRoutePanel";
-import { TraceIdPanel } from "@/components/TraceIdPanel";
+} from '@/client/types.gen'
+import { MetricsCard } from '@/components/MetricsCard'
+import { BadCaseCategorySelect } from '@/components/BadCaseCategorySelect'
+import { BAD_CASE_CATEGORY_LABELS } from '@/utils/badCaseCategory'
+import { CitationList } from '@/components/CitationList'
+import { AgentStepsPanel } from '@/components/AgentStepsPanel'
+import { QueryRoutePanel } from '@/components/QueryRoutePanel'
+import { TraceIdPanel } from '@/components/TraceIdPanel'
 
-const { Paragraph, Text } = Typography;
+const { Paragraph, Text } = Typography
 
 function pct(v: number | null | undefined) {
-  if (v === null || v === undefined) return "—";
-  return `${(v * 100).toFixed(1)}%`;
+  if (v === null || v === undefined) return '—'
+  return `${(v * 100).toFixed(1)}%`
 }
 
 function boolTag(v: boolean | null | undefined) {
-  if (v === null || v === undefined) return <Tag>—</Tag>;
-  return v ? <Tag color="success">是</Tag> : <Tag color="error">否</Tag>;
+  if (v === null || v === undefined) return <Tag>—</Tag>
+  return v ? <Tag color="success">是</Tag> : <Tag color="error">否</Tag>
 }
 
 export function EvaluationDetailPage() {
-  const { id: runId } = useParams<{ id: string }>();
-  const { data: run } = useEvaluationRun(runId);
+  const { id: runId } = useParams<{ id: string }>()
+  const { data: run } = useEvaluationRun(runId)
 
-  const [page, setPage] = useState(1);
-  const pageSize = 20;
-  const [badCaseOnly, setBadCaseOnly] = useState(false);
-  const [category, setCategory] = useState<BadCaseCategory | null>(null);
+  const [page, setPage] = useState(1)
+  const pageSize = 20
+  const [badCaseOnly, setBadCaseOnly] = useState(false)
+  const [category, setCategory] = useState<BadCaseCategory | null>(null)
   const { data: items, isLoading } = useEvaluationItems(runId, {
     page,
     pageSize,
     badCaseOnly,
     category,
-  });
+  })
 
-  const [activeItem, setActiveItem] = useState<EvaluationItemRead | null>(null);
+  const [activeItem, setActiveItem] = useState<EvaluationItemRead | null>(null)
 
   const columns: ColumnsType<EvaluationItemRead> = [
-    { title: "Case ID", dataIndex: "case_id", width: 100 },
+    { title: 'Case ID', dataIndex: 'case_id', width: 100 },
     {
-      title: "Question",
-      dataIndex: "question",
+      title: 'Question',
+      dataIndex: 'question',
       ellipsis: true,
     },
     {
-      title: "应拒答",
-      dataIndex: "should_refuse",
+      title: '应拒答',
+      dataIndex: 'should_refuse',
       width: 80,
       render: boolTag,
     },
     {
-      title: "实际拒答",
-      dataIndex: "actual_refused",
+      title: '实际拒答',
+      dataIndex: 'actual_refused',
       width: 90,
       render: boolTag,
     },
     {
-      title: "拒答正确",
-      dataIndex: "refusal_correct",
+      title: '拒答正确',
+      dataIndex: 'refusal_correct',
       width: 90,
       render: boolTag,
     },
     {
-      title: "引用命中",
-      dataIndex: "citation_hit",
+      title: '引用命中',
+      dataIndex: 'citation_hit',
       width: 90,
       render: boolTag,
     },
-    { title: "Faith.", dataIndex: "faithfulness", width: 80, render: pct },
-    { title: "Rel.", dataIndex: "answer_relevancy", width: 80, render: pct },
-    { title: "Ctx P.", dataIndex: "context_precision", width: 80, render: pct },
-    { title: "Ctx R.", dataIndex: "context_recall", width: 80, render: pct },
+    { title: 'Faith.', dataIndex: 'faithfulness', width: 80, render: pct },
+    { title: 'Rel.', dataIndex: 'answer_relevancy', width: 80, render: pct },
+    { title: 'Ctx P.', dataIndex: 'context_precision', width: 80, render: pct },
+    { title: 'Ctx R.', dataIndex: 'context_recall', width: 80, render: pct },
     {
-      title: "Bad Case",
+      title: 'Bad Case',
       width: 160,
       render: (_, record) => {
-        if (!record.is_bad_case) return <Tag>正常</Tag>;
+        if (!record.is_bad_case) return <Tag>正常</Tag>
         const label = record.bad_case_category
           ? BAD_CASE_CATEGORY_LABELS[record.bad_case_category]
-          : "未归因";
-        return <Tag color="red">{label}</Tag>;
+          : '未归因'
+        return <Tag color="red">{label}</Tag>
       },
     },
-  ];
+  ]
 
   return (
     <div>
@@ -129,69 +129,44 @@ export function EvaluationDetailPage() {
         <Link to="/evaluation">
           <Button icon={<ArrowLeftOutlined />}>返回列表</Button>
         </Link>
-        <h2 style={{ margin: 0 }}>{run?.name ?? "加载中…"}</h2>
+        <h2 style={{ margin: 0 }}>{run?.name ?? '加载中…'}</h2>
         {run && (
           <Text type="secondary">
-            评测集 {run.dataset_name}（{run.dataset_size} 条） · 状态{" "}
-            {run.status}
-            {run.status === "running" &&
+            评测集 {run.dataset_name}（{run.dataset_size} 条） · 状态 {run.status}
+            {run.status === 'running' &&
               ` · 进度 ${run.progress_completed}/${run.progress_total}`}
           </Text>
         )}
       </Space>
 
-      {run?.status === "failed" && (
+      {run?.status === 'failed' && (
         <Alert
           type="error"
           showIcon
           message="评测执行失败"
-          description={run.error_message ?? "未知错误"}
+          description={run.error_message ?? '未知错误'}
           style={{ marginBottom: 16 }}
         />
       )}
 
       <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
         <Col xs={12} md={6}>
-          <MetricsCard
-            label="Faithfulness"
-            value={run?.faithfulness}
-            hint="答案被引用片段支撑的程度（RAGAS）"
-          />
+          <MetricsCard label="Faithfulness" value={run?.faithfulness} hint="答案被引用片段支撑的程度（RAGAS）" />
         </Col>
         <Col xs={12} md={6}>
-          <MetricsCard
-            label="Answer Relevancy"
-            value={run?.answer_relevancy}
-            hint="回答与问题的相关性（RAGAS）"
-          />
+          <MetricsCard label="Answer Relevancy" value={run?.answer_relevancy} hint="回答与问题的相关性（RAGAS）" />
         </Col>
         <Col xs={12} md={6}>
-          <MetricsCard
-            label="Context Precision"
-            value={run?.context_precision}
-            hint="召回上下文与参考答案的精度（RAGAS）"
-          />
+          <MetricsCard label="Context Precision" value={run?.context_precision} hint="召回上下文与参考答案的精度（RAGAS）" />
         </Col>
         <Col xs={12} md={6}>
-          <MetricsCard
-            label="Context Recall"
-            value={run?.context_recall}
-            hint="参考答案的关键信息被召回的覆盖度（RAGAS）"
-          />
+          <MetricsCard label="Context Recall" value={run?.context_recall} hint="参考答案的关键信息被召回的覆盖度（RAGAS）" />
         </Col>
         <Col xs={12} md={6}>
-          <MetricsCard
-            label="引用命中率"
-            value={run?.citation_hit_rate}
-            hint="actual citations 命中期望文档名 / 关键词；拒答 case 不计入"
-          />
+          <MetricsCard label="引用命中率" value={run?.citation_hit_rate} hint="actual citations 命中期望文档名 / 关键词；拒答 case 不计入" />
         </Col>
         <Col xs={12} md={6}>
-          <MetricsCard
-            label="拒答正确率"
-            value={run?.refusal_accuracy}
-            hint="actual_refused 与 should_refuse 一致的比例"
-          />
+          <MetricsCard label="拒答正确率" value={run?.refusal_accuracy} hint="actual_refused 与 should_refuse 一致的比例" />
         </Col>
         <Col xs={12} md={6}>
           <MetricsCard
@@ -219,16 +194,16 @@ export function EvaluationDetailPage() {
           <Switch
             checked={badCaseOnly}
             onChange={(v) => {
-              setBadCaseOnly(v);
-              setPage(1);
+              setBadCaseOnly(v)
+              setPage(1)
             }}
           />
           <span style={{ marginLeft: 16 }}>归因类别：</span>
           <BadCaseCategorySelect
             value={category}
             onChange={(v) => {
-              setCategory(v);
-              setPage(1);
+              setCategory(v)
+              setPage(1)
             }}
           />
         </Space>
@@ -241,7 +216,7 @@ export function EvaluationDetailPage() {
         dataSource={items?.items ?? []}
         onRow={(record) => ({
           onClick: () => setActiveItem(record),
-          style: { cursor: "pointer" },
+          style: { cursor: 'pointer' },
         })}
         pagination={{
           current: page,
@@ -255,13 +230,13 @@ export function EvaluationDetailPage() {
 
       <ItemDetailDrawer
         // item 切换时整个 Drawer 重新挂载，编辑态用 lazy init 一次性根据 item 初始化
-        key={activeItem?.id ?? "none"}
-        runId={runId ?? ""}
+        key={activeItem?.id ?? 'none'}
+        runId={runId ?? ''}
         item={activeItem}
         onClose={() => setActiveItem(null)}
       />
     </div>
-  );
+  )
 }
 
 function ItemDetailDrawer({
@@ -269,35 +244,30 @@ function ItemDetailDrawer({
   item,
   onClose,
 }: {
-  runId: string;
-  item: EvaluationItemRead | null;
-  onClose: () => void;
+  runId: string
+  item: EvaluationItemRead | null
+  onClose: () => void
 }) {
-  const { message } = App.useApp();
-  const mutation = useUpdateEvaluationItem(runId);
+  const { message } = App.useApp()
+  const mutation = useUpdateEvaluationItem(runId)
   // 父组件用 key={item.id} 让 Drawer 在 item 切换时重新挂载，
   // 因此这里 lazy init 一次拿到当前 item 的值即可，不需要 effect 同步
-  const [note, setNote] = useState(() => item?.bad_case_note ?? "");
+  const [note, setNote] = useState(() => item?.bad_case_note ?? '')
   const [editedCategory, setEditedCategory] = useState<BadCaseCategory | null>(
     () => item?.bad_case_category ?? null,
-  );
-  const [editedIsBadCase, setEditedIsBadCase] = useState(
-    () => item?.is_bad_case ?? false,
-  );
+  )
+  const [editedIsBadCase, setEditedIsBadCase] = useState(() => item?.is_bad_case ?? false)
 
-  const citations = (item?.citations ?? []) as unknown as CitationRead[];
-  const queryRoute = item?.query_route as unknown as QueryRouteRead | null;
-  const agentSteps = (item?.agent_steps ?? null) as unknown as
-    | AgentStep[]
-    | null;
-  const verifyResult =
-    item?.verify_result as unknown as VerifyResultRead | null;
+  const citations = (item?.citations ?? []) as unknown as CitationRead[]
+  const queryRoute = item?.query_route as unknown as QueryRouteRead | null
+  const agentSteps = (item?.agent_steps ?? null) as unknown as AgentStep[] | null
+  const verifyResult = item?.verify_result as unknown as VerifyResultRead | null
 
   return (
     <Drawer
       open={Boolean(item)}
       onClose={onClose}
-      title={item ? `Case ${item.case_id}` : ""}
+      title={item ? `Case ${item.case_id}` : ''}
       width={720}
       destroyOnHidden
     >
@@ -314,15 +284,13 @@ function ItemDetailDrawer({
           </Card>
 
           <Card size="small" title="期望答案" style={{ marginBottom: 12 }}>
-            <Paragraph>{item.expected_answer || "—"}</Paragraph>
+            <Paragraph>{item.expected_answer || '—'}</Paragraph>
             <Space wrap size={4}>
               <Text type="secondary">期望文档：</Text>
               {(item.expected_document_names ?? []).length === 0 ? (
                 <Text type="secondary">—</Text>
               ) : (
-                (item.expected_document_names ?? []).map((n) => (
-                  <Tag key={n}>{n}</Tag>
-                ))
+                (item.expected_document_names ?? []).map((n) => <Tag key={n}>{n}</Tag>)
               )}
             </Space>
             <br />
@@ -342,23 +310,17 @@ function ItemDetailDrawer({
 
           <Card size="small" title="实际回答" style={{ marginBottom: 12 }}>
             {item.error_message ? (
-              <Alert
-                type="error"
-                message="执行异常"
-                description={item.error_message}
-              />
+              <Alert type="error" message="执行异常" description={item.error_message} />
             ) : (
               <>
                 {item.actual_refused && <Tag color="orange">已拒答</Tag>}
-                <Paragraph style={{ whiteSpace: "pre-wrap" }}>
-                  {item.actual_answer || "—"}
+                <Paragraph style={{ whiteSpace: 'pre-wrap' }}>
+                  {item.actual_answer || '—'}
                 </Paragraph>
               </>
             )}
             {queryRoute && <QueryRoutePanel queryRoute={queryRoute} />}
-            {agentSteps && agentSteps.length > 0 && (
-              <AgentStepsPanel steps={agentSteps} />
-            )}
+            {agentSteps && agentSteps.length > 0 && <AgentStepsPanel steps={agentSteps} />}
             {citations.length > 0 && (
               <CitationList citations={citations} messageId={item.id} />
             )}
@@ -367,15 +329,14 @@ function ItemDetailDrawer({
               <Text type="secondary">端到端：{item.latency_ms} ms</Text>
               <Text type="secondary">
                 首 token：
-                {item.first_token_latency_ms !== null &&
-                item.first_token_latency_ms !== undefined
+                {item.first_token_latency_ms !== null && item.first_token_latency_ms !== undefined
                   ? `${item.first_token_latency_ms} ms`
-                  : "—"}
+                  : '—'}
               </Text>
               {verifyResult && (
-                <Tag color={verifyResult.verified ? "success" : "error"}>
-                  {verifyResult.verified ? "校验通过" : "校验未通过"}
-                  {verifyResult.reason ? `：${verifyResult.reason}` : ""}
+                <Tag color={verifyResult.verified ? 'success' : 'error'}>
+                  {verifyResult.verified ? '校验通过' : '校验未通过'}
+                  {verifyResult.reason ? `：${verifyResult.reason}` : ''}
                 </Tag>
               )}
             </Space>
@@ -414,8 +375,8 @@ function ItemDetailDrawer({
                 <Switch
                   checked={editedIsBadCase}
                   onChange={(v) => {
-                    setEditedIsBadCase(v);
-                    if (!v) setEditedCategory(null);
+                    setEditedIsBadCase(v)
+                    if (!v) setEditedCategory(null)
                   }}
                 />
               </Form.Item>
@@ -423,8 +384,8 @@ function ItemDetailDrawer({
                 <BadCaseCategorySelect
                   value={editedCategory}
                   onChange={(v) => {
-                    setEditedCategory(v);
-                    if (v) setEditedIsBadCase(true);
+                    setEditedCategory(v)
+                    if (v) setEditedIsBadCase(true)
                   }}
                 />
               </Form.Item>
@@ -444,13 +405,11 @@ function ItemDetailDrawer({
                     itemId: item.id,
                     body: {
                       is_bad_case: editedIsBadCase,
-                      bad_case_category: editedIsBadCase
-                        ? (editedCategory ?? null)
-                        : null,
+                      bad_case_category: editedIsBadCase ? editedCategory ?? null : null,
                       bad_case_note: note || null,
                     },
-                  });
-                  message.success("已更新归因");
+                  })
+                  message.success('已更新归因')
                 }}
               >
                 保存归因
@@ -460,5 +419,5 @@ function ItemDetailDrawer({
         </div>
       )}
     </Drawer>
-  );
+  )
 }
