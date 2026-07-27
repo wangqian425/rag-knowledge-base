@@ -1,15 +1,23 @@
-"""FastAPI 依赖项汇总。"""
+"""FastAPI 依赖项汇总。
+
+引入认证依赖：
+- DbSession：请求级数据库 session
+- CurrentUser：解析 Bearer token → User；用户不存在 / 已禁用都翻译成 401
+- CurrentAdmin：在 CurrentUser 基础上再加管理员判断
+"""
 
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Header
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.db.session import get_session
+
+from app.core.config import settings
 from app.core.exceptions import PermissionDeniedError, UnauthorizedError
+from app.core.rate_limiter import get_rate_limiter
 from app.core.security import decode_access_token
 from app.db.models import User, UserStatus
 from app.db.repositories.user_repo import UserRepository
-from fastapi import Header
+from app.db.session import get_session
 from app.services.permission_service import is_admin
 
 
@@ -60,7 +68,20 @@ async def get_current_admin(
     return user
 
 
-CurrentUser = Annotated[User, Depends(get_current_user)]
-CurrentAdmin = Annotated[User, Depends(get_current_admin)]
+async def enforce_rate_limit(
+    user: Annotated[User, Depends(get_current_user)],
+) -> None:
+    """滑动窗口限流：按 user_id 维度，每分钟最多 RATE_LIMIT_PER_MINUTE 次。
+
+    挂载在 chat / upload / reindex 等写接口；读接口（list / get）不挂以避免
+    前端列表 3s 轮询触发误伤。匿名 / API Key 入口的限流留给第 13 章 MCP。
+    """
+    if not settings.rate_limit_enabled:
+        return
+    await get_rate_limiter().check(f"user:{user.id}")
+
 
 DbSession = Annotated[AsyncSession, Depends(get_session)]
+CurrentUser = Annotated[User, Depends(get_current_user)]
+CurrentAdmin = Annotated[User, Depends(get_current_admin)]
+RateLimited = Annotated[None, Depends(enforce_rate_limit)]

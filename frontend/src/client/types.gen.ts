@@ -58,6 +58,18 @@ export type AssignRolesRequest = {
 };
 
 /**
+ * Body_reindexDocument
+ */
+export type BodyReindexDocument = {
+    /**
+     * File
+     *
+     * 新版本文件（MIME 必须与原文档一致）
+     */
+    file: Blob | File;
+};
+
+/**
  * Body_uploadDocument
  */
 export type BodyUploadDocument = {
@@ -1458,6 +1470,12 @@ export type DeleteDocumentResponse = DeleteDocumentResponses[keyof DeleteDocumen
 
 export type GetDocumentData = {
     body?: never;
+    headers?: {
+        /**
+         * Authorization
+         */
+        Authorization?: string | null;
+    };
     path: {
         /**
          * Document Id
@@ -1488,6 +1506,12 @@ export type GetDocumentResponse = GetDocumentResponses[keyof GetDocumentResponse
 
 export type RetryDocumentData = {
     body?: never;
+    headers?: {
+        /**
+         * Authorization
+         */
+        Authorization?: string | null;
+    };
     path: {
         /**
          * Document Id
@@ -1515,6 +1539,78 @@ export type RetryDocumentResponses = {
 };
 
 export type RetryDocumentResponse = RetryDocumentResponses[keyof RetryDocumentResponses];
+
+export type ReindexDocumentData = {
+    body: BodyReindexDocument;
+    headers?: {
+        /**
+         * Authorization
+         */
+        Authorization?: string | null;
+    };
+    path: {
+        /**
+         * Document Id
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/api/documents/{document_id}/reindex';
+};
+
+export type ReindexDocumentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReindexDocumentError = ReindexDocumentErrors[keyof ReindexDocumentErrors];
+
+export type ReindexDocumentResponses = {
+    /**
+     * Successful Response
+     */
+    200: DocumentRead;
+};
+
+export type ReindexDocumentResponse = ReindexDocumentResponses[keyof ReindexDocumentResponses];
+
+export type UpdateDocumentPermissionTagsData = {
+    body: DocumentPermissionTagsUpdate;
+    headers?: {
+        /**
+         * Authorization
+         */
+        Authorization?: string | null;
+    };
+    path: {
+        /**
+         * Document Id
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/api/documents/{document_id}/permission-tags';
+};
+
+export type UpdateDocumentPermissionTagsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateDocumentPermissionTagsError = UpdateDocumentPermissionTagsErrors[keyof UpdateDocumentPermissionTagsErrors];
+
+export type UpdateDocumentPermissionTagsResponses = {
+    /**
+     * Successful Response
+     */
+    200: DocumentRead;
+};
+
+export type UpdateDocumentPermissionTagsResponse = UpdateDocumentPermissionTagsResponses[keyof UpdateDocumentPermissionTagsResponses];
 
 export type DownloadDocumentData = {
     body?: never;
@@ -1565,6 +1661,12 @@ export type DownloadDocumentResponses = {
 
 export type ListDocumentChunksData = {
     body?: never;
+    headers?: {
+        /**
+         * Authorization
+         */
+        Authorization?: string | null;
+    };
     path: {
         /**
          * Document Id
@@ -1604,6 +1706,12 @@ export type ListDocumentChunksResponse = ListDocumentChunksResponses[keyof ListD
 
 export type GetDocumentChunkData = {
     body?: never;
+    headers?: {
+        /**
+         * Authorization
+         */
+        Authorization?: string | null;
+    };
     path: {
         /**
          * Document Id
@@ -1635,42 +1743,6 @@ export type GetDocumentChunkResponses = {
 };
 
 export type GetDocumentChunkResponse = GetDocumentChunkResponses[keyof GetDocumentChunkResponses];
-
-export type UpdateDocumentPermissionTagsData = {
-    body: DocumentPermissionTagsUpdate;
-    headers?: {
-        /**
-         * Authorization
-         */
-        Authorization?: string | null;
-    };
-    path: {
-        /**
-         * Document Id
-         */
-        document_id: string;
-    };
-    query?: never;
-    url: '/api/documents/{document_id}/permission-tags';
-};
-
-export type UpdateDocumentPermissionTagsErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type UpdateDocumentPermissionTagsError = UpdateDocumentPermissionTagsErrors[keyof UpdateDocumentPermissionTagsErrors];
-
-export type UpdateDocumentPermissionTagsResponses = {
-    /**
-     * Successful Response
-     */
-    200: DocumentRead;
-};
-
-export type UpdateDocumentPermissionTagsResponse = UpdateDocumentPermissionTagsResponses[keyof UpdateDocumentPermissionTagsResponses];
 
 export type ListConversationsData = {
     body?: never;

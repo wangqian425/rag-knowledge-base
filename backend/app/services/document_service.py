@@ -1,24 +1,42 @@
+"""文档管理业务动作：上传、查询、列表、改权限标签、重新索引。
+
+第 11 章：所有读接口透传 permission_tags 做可见性过滤；上传 / 删除 / 重试 / 改标签由
+路由层用 CurrentAdmin 强约束（admin 视角调用 service 时传 permission_tags=None）。
+
+第 12 章：解析 / embedding / 入库任务移交 Celery；service 落库 ingestion_tasks
+后只负责调 `.delay`，由 worker 真正执行 pipeline。
+"""
+
 import hashlib
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import PurePath
 from uuid import UUID
-from collections.abc import Sequence
-from fastapi import BackgroundTasks, UploadFile
+
+from fastapi import UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.exceptions import NotFoundError, ValidationError
 from app.core.logging import get_logger
-from app.db.models import Document, DocumentChunk, DocumentStatus
+from app.db.models import (
+    Document,
+    DocumentChunk,
+    DocumentStatus,
+    IngestionTask,
+    IngestionTaskType,
+)
 from app.db.repositories.chunk_repo import (
     ChunkStats,
     DocumentChunkRepository,
 )
 from app.db.repositories.document_repo import DocumentRepository
-from app.ingestion.pipeline import ingest_document
+from app.db.repositories.ingestion_task_repo import IngestionTaskRepository
+from app.ingestion.tasks import ingest_document_task, reindex_document_task
 from app.storage.file_service import FileService, get_file_service
 
 logger = get_logger(__name__)
-
 
 # 受支持的 MIME 类型。Docling 还支持其他格式，本章先收敛为常见四种以便课件演示
 _ACCEPTED_MIME_TYPES: dict[str, str] = {
@@ -65,6 +83,19 @@ _DELETABLE_STATUSES = frozenset(
 )
 
 
+@dataclass(frozen=True)
+class KnowledgeBaseStats:
+    """知识库整体规模快照，按调用者权限范围统计。
+
+    chunk_count 仅计入 status='ready' 的文档，与检索可见性一致；
+    last_indexed_at 取最近一次 ready 文档的 updated_at（含 reindex 后的刷新）。
+    """
+
+    document_count: int
+    chunk_count: int
+    last_indexed_at: datetime | None
+
+
 def _normalize_tags(tags: Sequence[str] | None) -> list[str]:
     """去空白、去空串、去重；None 视为空数组。"""
     if not tags:
@@ -87,12 +118,12 @@ class DocumentService:
         self.session = session
         self.repo = DocumentRepository(session)
         self.chunk_repo = DocumentChunkRepository(session)
+        self.task_repo = IngestionTaskRepository(session)
         self.file_service = file_service or get_file_service()
 
     async def upload(
         self,
         file: UploadFile,
-        background_tasks: BackgroundTasks,
         *,
         created_by: UUID | None = None,
         permission_tags: Sequence[str] | None = None,
@@ -135,25 +166,14 @@ class DocumentService:
             created_by=created_by,
         )
         await self.repo.add(document)
+        task = await self.task_repo.create(document.id, IngestionTaskType.INGEST)
         await self.session.commit()
         await self.session.refresh(document)
 
-        # 推进到后台任务前 commit，确保 ingest pipeline 用独立 session 也能查到
-        background_tasks.add_task(ingest_document, document.id)
+        # commit 之后 Celery worker 用独立 session 才能查到刚落库的 document / task
+        ingest_document_task.delay(str(document.id), str(task.id))
 
         return document
-
-    async def update_permission_tags(
-        self, document_id: UUID, tags: Sequence[str]
-    ) -> Document:
-        """admin 修改文档可见性标签。"""
-        doc = await self.repo.get_by_id(document_id)
-        if doc is None:
-            raise NotFoundError("文档不存在")
-        doc.permission_tags = _normalize_tags(tags)
-        await self.session.commit()
-        await self.session.refresh(doc)
-        return doc
 
     async def get(
         self,
@@ -198,9 +218,7 @@ class DocumentService:
         await self.file_service.delete(object_key)
         logger.info("document deleted: id=%s", document_id)
 
-    async def retry(
-        self, document_id: UUID, background_tasks: BackgroundTasks
-    ) -> Document:
+    async def retry(self, document_id: UUID) -> Document:
         """从 failed 重新触发 ingest。"""
         doc = await self.repo.get_by_id(document_id)
         if doc is None:
@@ -212,11 +230,91 @@ class DocumentService:
         await self.chunk_repo.delete_by_document(document_id)
         doc.status = DocumentStatus.UPLOADING
         doc.error_message = None
+        task = await self.task_repo.create(doc.id, IngestionTaskType.INGEST)
         await self.session.commit()
         await self.session.refresh(doc)
 
-        background_tasks.add_task(ingest_document, doc.id)
+        ingest_document_task.delay(str(doc.id), str(task.id))
         logger.info("document retry scheduled: id=%s", document_id)
+        return doc
+
+    async def reindex(
+        self,
+        document_id: UUID,
+        file: UploadFile,
+    ) -> Document:
+        """用新文件替换原文档并触发增量重建。
+
+        - 只允许 READY / FAILED 状态触发，避免与正在进行的 ingest 抢资源
+        - 文件 MIME 必须与原文档一致：避免「PDF 文档被 Markdown 覆盖」造成的
+          预览 / 下载链路状态混乱
+        - 新文件覆盖到 COS 的同一个 object_key，version+1 由 worker 在 reindex
+          成功后才提交，避免失败的话用户列表里看到版本号但内容没变
+        """
+        doc = await self.repo.get_by_id(document_id)
+        if doc is None:
+            raise NotFoundError("文档不存在")
+        if doc.status not in {DocumentStatus.READY, DocumentStatus.FAILED}:
+            raise ValidationError("文档处理中，请等待完成或失败后再重新索引")
+
+        mime_type, suffix = _resolve_mime_and_suffix(file)
+        if mime_type != doc.mime_type:
+            raise ValidationError(
+                f"新版本文件类型必须与原文档一致（当前为 {doc.mime_type}）"
+            )
+
+        content = await file.read()
+        max_bytes = settings.upload_max_size_mb * 1024 * 1024
+        if len(content) == 0:
+            raise ValidationError("上传文件为空")
+        if len(content) > max_bytes:
+            raise ValidationError(f"文件超过 {settings.upload_max_size_mb} MB 上限")
+
+        new_hash = hashlib.sha256(content).hexdigest()
+        if new_hash == doc.file_hash:
+            # 内容完全一致没有重建必要，避免重复上传相同内容浪费 embedding 配额
+            raise ValidationError("文件内容与现有版本一致，无需重新索引")
+
+        # 把新文件覆盖到同一个 object key：reindex 失败时 worker 不动版本号，
+        # 但 COS 已经是新内容——这是教学项目可接受的取舍（避免引入文件版本表）
+        new_object_key = await self.file_service.upload(
+            content=content,
+            file_hash=new_hash,
+            suffix=suffix,
+            mime_type=mime_type,
+        )
+
+        doc.file_hash = new_hash
+        doc.size = len(content)
+        doc.cos_object_key = new_object_key
+        doc.cos_bucket = self.file_service.bucket
+        doc.cos_region = self.file_service.region
+        doc.status = DocumentStatus.PARSING
+        doc.error_message = None
+        if file.filename:
+            doc.name = file.filename
+
+        task = await self.task_repo.create(doc.id, IngestionTaskType.REINDEX)
+        await self.session.commit()
+        await self.session.refresh(doc)
+
+        reindex_document_task.delay(str(doc.id), str(task.id))
+        logger.info("document reindex scheduled: id=%s", document_id)
+        return doc
+
+    async def get_latest_task(self, document_id: UUID) -> IngestionTask | None:
+        return await self.task_repo.get_latest_by_document(document_id)
+
+    async def update_permission_tags(
+        self, document_id: UUID, tags: Sequence[str]
+    ) -> Document:
+        """admin 修改文档可见性标签。"""
+        doc = await self.repo.get_by_id(document_id)
+        if doc is None:
+            raise NotFoundError("文档不存在")
+        doc.permission_tags = _normalize_tags(tags)
+        await self.session.commit()
+        await self.session.refresh(doc)
         return doc
 
     async def list_chunks(
@@ -234,6 +332,29 @@ class DocumentService:
         )
         stats = await self.chunk_repo.get_stats(document_id)
         return items, total, stats
+
+    async def get_stats(
+        self,
+        *,
+        permission_tags: list[str] | None = None,
+    ) -> KnowledgeBaseStats:
+        """聚合 documents / chunks 总数与最新入库时间。
+
+        permission_tags：admin 视角传 None 不限；普通用户传合并后的有效标签，
+        三处统计 SQL 共用 `_permission_where` 保证可见性一致。
+        """
+        document_count = await self.repo.count(permission_tags=permission_tags)
+        chunk_count = await self.chunk_repo.count_visible(
+            permission_tags=permission_tags
+        )
+        last_indexed_at = await self.repo.get_last_indexed_at(
+            permission_tags=permission_tags
+        )
+        return KnowledgeBaseStats(
+            document_count=document_count,
+            chunk_count=chunk_count,
+            last_indexed_at=last_indexed_at,
+        )
 
     async def get_chunk(
         self,
