@@ -1008,6 +1008,10 @@ export type MessageRead = {
      * Trace Url
      */
     trace_url?: string | null;
+    /**
+     * Cache Hit
+     */
+    cache_hit?: boolean;
 };
 
 /**
@@ -1048,6 +1052,8 @@ export type QueryRouteRead = {
  * - vector_score：cosine similarity，绝对值有意义，做拒答阈值用
  * - keyword_score：ts_rank，相对值，跨 query 不可比
  * - rrf_score：两路融合分，仅在同一次检索内可比
+ * - rerank_score：第 8 章 reranker 精排分（qwen3-rerank ∈ [0, 1]）；
+ * 未开启 / 历史消息为 None
  */
 export type RetrievalMeta = {
     /**

@@ -1,33 +1,147 @@
-from sqlalchemy.ext.asyncio import AsyncSession
-from app.retrieval.vector_retriever import RetrievedChunk
+"""问答 service：
 
-from uuid import UUID
-from app.core.exceptions import NotFoundError
-from app.db.models import Conversation, Message
-from app.db.repositories.conversation_repo import ConversationRepository
+- 创建会话 / 拉取历史 / 列表 / 删除
+- 流式问答：按顺序驱动 RAG 节点，把 LLM token 实时通过 SSE 事件 yield 出来
+"""
 
+import time
 from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
+from uuid import UUID
+
+from langsmith import traceable
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.core.exceptions import NotFoundError
 from app.core.logging import get_logger
+from app.core.observability import build_trace_url, get_current_trace_id
 from app.db.models import AnswerCitation, Conversation, Message, User
 from app.db.repositories.citation_repo import AnswerCitationRepository
+from app.db.repositories.conversation_repo import ConversationRepository
 from app.db.session import AsyncSessionLocal
-from app.workflows.graph import get_rag_graph
-from app.workflows.nodes import load_context, stream_generate
-from app.workflows.rag_state import RAGState
+from app.ingestion import embedder
 from app.llm.answer_verifier import VerifyResult, get_answer_verifier
 from app.llm.prompts import REFUSAL_ANSWER
-from app.core.config import settings
-from langsmith import traceable
-
-from app.core.observability import build_trace_url, get_current_trace_id
-import time
-from dataclasses import dataclass, field
+from app.retrieval.vector_retriever import RetrievedChunk
 from app.services.permission_service import (
     WILDCARD_PERMISSION_TAG,
     compute_user_permission_tags,
 )
+from app.services.semantic_cache_service import CachedAnswer, get_semantic_cache
+from app.workflows.graph import get_rag_graph
+from app.workflows.nodes import load_context, stream_generate
+from app.workflows.rag_state import RAGState
 
 logger = get_logger(__name__)
+
+
+def _build_query_route_payload(state: RAGState) -> dict:
+    """SSE / metadata 共用的 query_route 载荷格式。
+
+    始终携带 4 个可选字段（None 也保留），前端可据此判断展示哪种调试面板。
+    """
+    return {
+        "route": state.get("route", "original"),
+        "query": state.get("query", ""),
+        "rewritten_query": state.get("rewritten_query"),
+        "hyde_answer": state.get("hyde_answer"),
+        "multi_queries": state.get("multi_queries"),
+    }
+
+
+def _build_retrieval_meta(chunk: RetrievedChunk) -> dict:
+    """混合检索调试元数据"""
+    return {
+        "sources": list(chunk.sources),
+        "vector_rank": chunk.vector_rank,
+        "vector_score": (
+            round(chunk.vector_score, 4) if chunk.vector_score is not None else None
+        ),
+        "keyword_rank": chunk.keyword_rank,
+        "keyword_score": (
+            round(chunk.keyword_score, 4) if chunk.keyword_score is not None else None
+        ),
+        "rrf_score": (
+            round(chunk.rrf_score, 6) if chunk.rrf_score is not None else None
+        ),
+        "rerank_score": (
+            round(chunk.rerank_score, 4) if chunk.rerank_score is not None else None
+        ),
+    }
+
+
+def _build_verify_payload(
+    result: VerifyResult, *, replacement_answer: str | None
+) -> dict:
+    """verify_result SSE / metadata 共用载荷。
+
+    replacement_answer 仅在 verified=False 时携带；前端按它整段替换流式出来的答案，
+    与 PRD"verify 失败 → 拒答替换"语义对齐。
+    """
+    payload: dict = {
+        "verified": result.verified,
+        "reason": result.reason or None,
+    }
+    if not result.verified and replacement_answer is not None:
+        payload["replacement_answer"] = replacement_answer
+    return payload
+
+
+def _serialize_agent_steps(state: RAGState) -> list[dict]:
+    """SSE / metadata 共用的 agent_steps 载荷格式。
+
+    state 内字段全部用原生 Python 类型，直接 JSON 序列化即可；这里做一层显式拷贝
+    避免后续节点继续追加时影响已发出的事件 / 已持久化的 metadata。
+    """
+    return [dict(step) for step in state.get("agent_steps", [])]
+
+
+def _safe_uuid(raw: str | None) -> UUID | None:
+    """缓存里 citation 的 document_id / chunk_id 是字符串，落库需要 UUID。
+
+    历史快照中可能为 None（原 chunk 已被删），按可空字段处理。
+    """
+    if not raw:
+        return None
+    try:
+        return UUID(str(raw))
+    except (TypeError, ValueError):
+        return None
+
+
+def _serialize_citation(chunk: RetrievedChunk, ordinal: int) -> dict:
+    """citations SSE 事件载荷格式，与 CitationRead 对齐。
+
+    ordinal 必须显式传入：与 prompt 中给 LLM 看到的「片段 N」编号一致，
+    前端按这个数字渲染 [N] 角标，避免后续顺序丢失导致引用串号。
+    """
+    return {
+        "ordinal": ordinal,
+        "chunk_id": str(chunk.chunk_id),
+        "document_id": str(chunk.document_id),
+        "document_name": chunk.document_name,
+        "page_no": chunk.page_no,
+        "section_path": chunk.section_path,
+        "score": round(chunk.score, 4),
+        "quote": chunk.content,
+        "retrieval_meta": _build_retrieval_meta(chunk),
+    }
+
+
+@dataclass(frozen=True)
+class MCPChatAnswer:
+    """MCP `ask_knowledge_base` 工具的非流式问答结果。
+
+    与评测路径不同的是：MCP 调用方是真实用户（持 JWT），需要按其权限标签
+    过滤检索结果；与 stream_answer 不同的是：不创建 conversation、不写
+    user / assistant 消息，外部 Agent 自己管多轮上下文。
+    """
+
+    answer: str
+    refused: bool
+    citations: list[dict]
+    trace_id: str | None
 
 
 @dataclass(frozen=True)
@@ -53,25 +167,6 @@ class EvaluationAnswer:
     citations: list[dict] = field(default_factory=list)
 
 
-def _serialize_citation(chunk: RetrievedChunk, ordinal: int) -> dict:
-    """citations SSE 事件载荷格式，与 CitationRead 对齐。
-
-    ordinal 必须显式传入：与 prompt 中给 LLM 看到的「片段 N」编号一致，
-    前端按这个数字渲染 [N] 角标，避免后续顺序丢失导致引用串号。
-    """
-    return {
-        "ordinal": ordinal,
-        "chunk_id": str(chunk.chunk_id),
-        "document_id": str(chunk.document_id),
-        "document_name": chunk.document_name,
-        "page_no": chunk.page_no,
-        "section_path": chunk.section_path,
-        "score": round(chunk.score, 4),
-        "quote": chunk.content,
-        "retrieval_meta": _build_retrieval_meta(chunk),
-    }
-
-
 class ChatService:
     """注意：
 
@@ -81,6 +176,8 @@ class ChatService:
 
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+
+    # ---------- 非流式 ----------
 
     async def create_conversation(
         self, *, user_id: UUID, title: str = "新对话"
@@ -109,6 +206,23 @@ class ChatService:
         repo = ConversationRepository(self.session)
         messages = await repo.list_messages(conversation_id)
         return conversation, messages
+
+    async def list_conversations(
+        self, page: int, page_size: int, *, user_id: UUID | None
+    ) -> tuple[list[tuple[Conversation, int]], int]:
+        repo = ConversationRepository(self.session)
+        return await repo.list_page(page=page, page_size=page_size, user_id=user_id)
+
+    async def delete_conversation(
+        self, conversation_id: UUID, *, user_id: UUID | None
+    ) -> None:
+        repo = ConversationRepository(self.session)
+        deleted = await repo.delete(conversation_id, user_id=user_id)
+        if not deleted:
+            raise NotFoundError("会话不存在")
+        await self.session.commit()
+
+    # ---------- 流式问答 ----------
 
     @traceable(name="ChatService.stream_answer", run_type="chain")
     async def stream_answer(
@@ -148,11 +262,25 @@ class ChatService:
                 # load_context 是唯一需要 DB session 的节点，由 service 先填好再交给图。
                 state.update(await load_context(state, session))
 
-                # 2. 跑 RAG 子图：normalize_query → route_query → 检索决策循环
+                # 2. 语义缓存：相似度阈值 + 权限范围一致才视为命中。
+                # 命中时跳过整个图与 LLM，直接发缓存答案；query_embedding 在
+                # 未命中分支由 retrieve 节点重新算（这里不复用是为了让缓存查询
+                # 与主链路解耦，便于单独关闭语义缓存）
+                cache_hit, query_embedding = await self._try_cache_lookup(
+                    question, permissions
+                )
+                if cache_hit is not None:
+                    async for event in self._stream_cache_hit(
+                        state, session, cache_hit, trace_id
+                    ):
+                        yield event
+                    return
+
+                # 3. 跑 RAG 子图：normalize_query → route_query → 检索决策循环 → rerank → judge
                 final_state = await get_rag_graph().ainvoke(state)
                 state.update(final_state)  # type: ignore[arg-type]
 
-                # 3. user 消息落库
+                # 4. user 消息落库 + 首次提问自动改会话标题
                 await self._persist_user_message(state, session)
 
                 yield {
@@ -161,21 +289,20 @@ class ChatService:
                         "user_message_id": str(state["user_message_id"]),
                         "trace_id": trace_id,
                         "trace_url": build_trace_url(trace_id),
+                        "cache_hit": False,
                     },
                 }
 
-                # 4. 把 query 路由结果推给前端调试面板（始终发送，前端按 route 选择渲染）
+                # 4. 调试面板事件：query 路由 → agent 决策 → 引用
                 yield {
                     "event": "query_route",
                     "data": _build_query_route_payload(state),
                 }
-
                 yield {
                     "event": "agent_steps",
                     "data": {"steps": _serialize_agent_steps(state)},
                 }
 
-                # 5. retrieve（含拒答判定）→ 先把引用发给前端，让参考资料面板立刻可见
                 # 拒答路径下不下发 citations，retrieved_chunks 可能还残留 agent 循环
                 # 中途某一轮的候选（被 observe_context 判为不足），但语义上既然已经拒答，
                 # 前端就不该再展示这些参考资料
@@ -194,7 +321,7 @@ class ChatService:
                     "data": {"citations": citations_payload},
                 }
 
-                # 6. 生成：拒答直接走拒答文案；否则逐 token 流式
+                # 5. 生成：拒答直接走拒答文案；否则逐 token 流式
                 verify_result: VerifyResult | None = None
                 if state.get("refused"):
                     yield {
@@ -235,6 +362,21 @@ class ChatService:
                     state, session, verify_result=verify_result
                 )
 
+                # 8. 写回缓存：仅非拒答 + verify 通过路径，写入"问题向量 + 答案 + 引用"
+                # query_embedding 在 cache lookup 阶段已经算过一次，直接复用
+                if (
+                    settings.semantic_cache_enabled
+                    and not state.get("refused")
+                    and query_embedding is not None
+                ):
+                    await get_semantic_cache().save(
+                        question=question,
+                        query_embedding=query_embedding,
+                        answer=state["answer"],
+                        citations=citations_payload,
+                        permission_scope=permissions,
+                    )
+
                 yield {
                     "event": "message_end",
                     "data": {
@@ -257,6 +399,67 @@ class ChatService:
                         "message": str(exc).strip() or "问答处理失败",
                     },
                 }
+
+    async def _try_cache_lookup(
+        self, question: str, permissions: list[str]
+    ) -> tuple[CachedAnswer | None, list[float] | None]:
+        """查询语义缓存。
+
+        返回 (命中项, query_embedding)：
+        - 关掉缓存或 embedding 失败时全部返回 (None, None)，主链路兜底
+        - 未命中时返回 (None, embedding)，外层在 save 阶段可以直接复用
+        """
+        if not settings.semantic_cache_enabled:
+            return None, None
+        try:
+            embedding = await embedder.get_embeddings().aembed_query(question)
+        except Exception:
+            logger.exception("semantic cache: embedding failed, skip lookup")
+            return None, None
+        cached = await get_semantic_cache().lookup(embedding, permissions)
+        return cached, embedding
+
+    async def _stream_cache_hit(
+        self,
+        state: RAGState,
+        session: AsyncSession,
+        cached: CachedAnswer,
+        trace_id: str | None,
+    ) -> AsyncIterator[dict]:
+        """命中分支的简化 SSE：跳过 query_route / agent_steps / verify_result，
+        但仍要落库 user / assistant 消息，保证历史记录完整。"""
+        state["answer"] = cached.answer
+        state["refused"] = False
+        # query_route / agent_steps / retrieved_chunks 留空：缓存命中本身就是
+        # "跳过完整 RAG 链路"，前端按缺失隐藏所有调试面板
+
+        await self._persist_user_message(state, session)
+        yield {
+            "event": "message_start",
+            "data": {
+                "user_message_id": str(state["user_message_id"]),
+                "trace_id": trace_id,
+                "trace_url": build_trace_url(trace_id),
+                "cache_hit": True,
+            },
+        }
+        yield {
+            "event": "citations",
+            "data": {"citations": cached.citations},
+        }
+        # 命中路径不流式：缓存答案瞬时可用，一次性整段发给前端，前端按 token 累加渲染
+        yield {"event": "token", "data": {"delta": cached.answer}}
+
+        await self._persist_cached_assistant_message(
+            state, session, citations=cached.citations
+        )
+        yield {
+            "event": "message_end",
+            "data": {
+                "message_id": str(state["assistant_message_id"]),
+                "refused": False,
+            },
+        }
 
     async def _persist_user_message(
         self, state: RAGState, session: AsyncSession
@@ -297,6 +500,8 @@ class ChatService:
             "agent_steps": _serialize_agent_steps(state),
             # LangSmith trace_id 落库，刷新历史时前端仍可展示 / 跳转
             "trace_id": state.get("trace_id"),
+            # 正常 RAG 路径产生的消息一定不是缓存命中
+            "cache_hit": False,
         }
         if verify_result is not None:
             # verify_result 复用 SSE 载荷格式，但 metadata 不需要 replacement_answer
@@ -307,7 +512,7 @@ class ChatService:
         assistant_msg = ConversationRepository.make_assistant_message(
             state["conversation_id"],
             content=state["answer"],
-            # 把 query 路由结果持久化到 metadata 字段，刷新历史时前端调试面板还能继续展示
+            # 把 query 路由 / agent 决策 / 校验结果都持久化，刷新历史时前端调试面板能继续展示
             extra_metadata=extra_metadata,
         )
         await conv_repo.add_messages([assistant_msg])
@@ -333,20 +538,123 @@ class ChatService:
         await session.commit()
         state["assistant_message_id"] = assistant_msg.id
 
-    async def list_conversations(
-        self, page: int, page_size: int, *, user_id: UUID | None
-    ) -> tuple[list[tuple[Conversation, int]], int]:
-        repo = ConversationRepository(self.session)
-        return await repo.list_page(page=page, page_size=page_size, user_id=user_id)
-
-    async def delete_conversation(
-        self, conversation_id: UUID, *, user_id: UUID | None
+    async def _persist_cached_assistant_message(
+        self,
+        state: RAGState,
+        session: AsyncSession,
+        *,
+        citations: list[dict],
     ) -> None:
-        repo = ConversationRepository(self.session)
-        deleted = await repo.delete(conversation_id, user_id=user_id)
-        if not deleted:
-            raise NotFoundError("会话不存在")
-        await self.session.commit()
+        """缓存命中路径下落库 assistant 消息。
+
+        - `cache_hit=True` 写入 metadata，刷新历史时前端继续展示「缓存命中」Tag
+        - citations 完全复用缓存里的快照（含 retrieval_meta），保证历史与命中
+          原始问答完全一致；新引用 row 由后端基于 ordinal 顺序重建
+        """
+        conv_repo = ConversationRepository(session)
+        citation_repo = AnswerCitationRepository(session)
+
+        assistant_msg = ConversationRepository.make_assistant_message(
+            state["conversation_id"],
+            content=state["answer"],
+            extra_metadata={
+                "refused": False,
+                "trace_id": state.get("trace_id"),
+                "cache_hit": True,
+            },
+        )
+        await conv_repo.add_messages([assistant_msg])
+
+        citation_rows = [
+            AnswerCitation(
+                message_id=assistant_msg.id,
+                ordinal=int(c.get("ordinal") or idx + 1),
+                document_id=_safe_uuid(c.get("document_id")),
+                chunk_id=_safe_uuid(c.get("chunk_id")),
+                document_name=c.get("document_name", ""),
+                page_no=c.get("page_no"),
+                quote=c.get("quote", ""),
+                retrieval_meta=c.get("retrieval_meta"),
+            )
+            for idx, c in enumerate(citations)
+        ]
+        if citation_rows:
+            await citation_repo.bulk_add(citation_rows)
+
+        await session.commit()
+        state["assistant_message_id"] = assistant_msg.id
+
+    # ---------- MCP 专用 ----------
+
+    @traceable(name="ChatService.answer_for_mcp", run_type="chain")
+    async def answer_for_mcp(
+        self,
+        question: str,
+        *,
+        current_user: User,
+    ) -> MCPChatAnswer:
+        """MCP `ask_knowledge_base` 工具入口：跑一次完整 RAG 拿非流式结果。
+
+        与 stream_answer 的差异：
+        - 不创建 conversation、不写 user / assistant 消息（MCP 调用不污染会话历史）
+        - chat_history 强制空：外部 Agent 自管多轮，第 8 章 contextualize 改写自动跳过
+        - 把流式 token 聚合成完整 answer 后再做 verify_answer 校验
+        - 异常**直接 raise**（不像评测吞掉），由 tool 层翻译成 ToolError 给 Agent
+
+        与 answer_for_evaluation 的差异：
+        - 真实用户身份：按 `permission_tags` 过滤检索；评测一律用 ["*"] 通配
+        - 不记录延迟指标 / error_message：调用方失败时直接抛出更直观
+        """
+        permissions = compute_user_permission_tags(current_user)
+        trace_id = get_current_trace_id()
+        state: RAGState = {
+            "conversation_id": UUID(int=0),  # 占位，MCP 不写库
+            "question": question,
+            "chat_history": [],
+            "permissions": permissions,
+            "trace_id": trace_id,
+        }
+
+        final_state = await get_rag_graph().ainvoke(state)
+        state.update(final_state)  # type: ignore[arg-type]
+
+        if state.get("refused"):
+            answer = state["answer"]
+        else:
+            parts: list[str] = []
+            async for delta in stream_generate(state):
+                parts.append(delta)
+            answer = "".join(parts)
+            state["answer"] = answer
+
+            if settings.verify_answer_enabled:
+                verify_result = await get_answer_verifier().verify(
+                    question=question,
+                    answer=answer,
+                    chunks=list(state.get("retrieved_chunks", [])),
+                )
+                if not verify_result.verified:
+                    answer = REFUSAL_ANSWER
+                    state["answer"] = answer
+                    state["refused"] = True
+
+        refused = bool(state.get("refused"))
+        citations = (
+            []
+            if refused
+            else [
+                _serialize_citation(c, ordinal=i)
+                for i, c in enumerate(state.get("retrieved_chunks", []), start=1)
+            ]
+        )
+        return MCPChatAnswer(
+            answer=answer,
+            refused=refused,
+            citations=citations,
+            trace_id=trace_id,
+        )
+
+    # ---------- 评测专用 ----------
 
     @traceable(name="ChatService.answer_for_evaluation", run_type="chain")
     async def answer_for_evaluation(self, question: str) -> EvaluationAnswer:
@@ -437,64 +745,3 @@ class ChatService:
                 first_token_latency_ms=None,
                 error_message=str(exc).strip() or exc.__class__.__name__,
             )
-
-
-def _build_query_route_payload(state: RAGState) -> dict:
-    """SSE / metadata 共用的 query_route 载荷格式。
-
-    始终携带 4 个可选字段（None 也保留），前端可据此判断展示哪种调试面板。
-    """
-    return {
-        "route": state.get("route", "original"),
-        "query": state.get("query", ""),
-        "rewritten_query": state.get("rewritten_query"),
-        "hyde_answer": state.get("hyde_answer"),
-        "multi_queries": state.get("multi_queries"),
-    }
-
-
-def _build_retrieval_meta(chunk: RetrievedChunk) -> dict:
-    """混合检索调试元数据"""
-    return {
-        "sources": list(chunk.sources),
-        "vector_rank": chunk.vector_rank,
-        "vector_score": (
-            round(chunk.vector_score, 4) if chunk.vector_score is not None else None
-        ),
-        "keyword_rank": chunk.keyword_rank,
-        "keyword_score": (
-            round(chunk.keyword_score, 4) if chunk.keyword_score is not None else None
-        ),
-        "rrf_score": (
-            round(chunk.rrf_score, 6) if chunk.rrf_score is not None else None
-        ),
-        "rerank_score": (
-            round(chunk.rerank_score, 4) if chunk.rerank_score is not None else None
-        ),
-    }
-
-
-def _serialize_agent_steps(state: RAGState) -> list[dict]:
-    """SSE / metadata 共用的 agent_steps 载荷格式。
-
-    state 内字段全部用原生 Python 类型，直接 JSON 序列化即可；这里做一层显式拷贝
-    避免后续节点继续追加时影响已发出的事件 / 已持久化的 metadata。
-    """
-    return [dict(step) for step in state.get("agent_steps", [])]
-
-
-def _build_verify_payload(
-    result: VerifyResult, *, replacement_answer: str | None
-) -> dict:
-    """verify_result SSE / metadata 共用载荷。
-
-    replacement_answer 仅在 verified=False 时携带；前端按它整段替换流式出来的答案，
-    与 PRD"verify 失败 → 拒答替换"语义对齐。
-    """
-    payload: dict = {
-        "verified": result.verified,
-        "reason": result.reason or None,
-    }
-    if not result.verified and replacement_answer is not None:
-        payload["replacement_answer"] = replacement_answer
-    return payload
