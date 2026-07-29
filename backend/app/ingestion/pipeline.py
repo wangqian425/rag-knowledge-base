@@ -1,6 +1,6 @@
 """文档入库 / 增量索引流水线。
 
-第 12 章重构：
+重构：
 - 由 Celery worker 调度（`app/ingestion/tasks.py`）
 - 每次任务全程驱动一条 `ingestion_tasks` 记录的生命周期：pending → running → success/failed
 - 增量索引按 `chunk_hash` 对齐：删除失效、保留命中、对新增项重新 embedding

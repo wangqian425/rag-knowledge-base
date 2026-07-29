@@ -1,9 +1,9 @@
 """文档管理业务动作：上传、查询、列表、改权限标签、重新索引。
 
-第 11 章：所有读接口透传 permission_tags 做可见性过滤；上传 / 删除 / 重试 / 改标签由
+所有读接口透传 permission_tags 做可见性过滤；上传 / 删除 / 重试 / 改标签由
 路由层用 CurrentAdmin 强约束（admin 视角调用 service 时传 permission_tags=None）。
 
-第 12 章：解析 / embedding / 入库任务移交 Celery；service 落库 ingestion_tasks
+解析 / embedding / 入库任务移交 Celery；service 落库 ingestion_tasks
 后只负责调 `.delay`，由 worker 真正执行 pipeline。
 """
 

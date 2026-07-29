@@ -77,7 +77,7 @@ class QueryRewriter:
         """已知目标 route 时，按 route 执行对应改写链路并填充 QueryRouteResult。
 
         与 optimize 的区别：optimize 内部先调 decide_route 判定 route，再调本方法分发；
-        apply_route 跳过判定环节，直接按调用方给定的 route 执行——第 7 章 Agentic RAG
+        apply_route 跳过判定环节，直接按调用方给定的 route 执行——Agentic RAG
         在 switch_route 决策时由 planner 直接指定 route，复用这套分发逻辑补齐字段，
         避免在 plan_retrieval 节点里再写一遍 if-elif 与降级兜底。
         """

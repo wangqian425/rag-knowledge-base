@@ -19,7 +19,7 @@ async def stream_generate(state: RAGState) -> AsyncIterator[str]:
         text = chunk.content
         if not text:
             continue
-        # langchain 的 content 类型是 str | list[str | dict]，本章只用纯文本模型，
+        # langchain 的 content 类型是 str | list[str | dict]，只用纯文本模型，
         # 理论上一直走 str 分支；list 分支兜底是为了过 pyright 的类型检查。
         if isinstance(text, str):
             yield text

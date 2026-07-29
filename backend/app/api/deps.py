@@ -74,7 +74,7 @@ async def enforce_rate_limit(
     """滑动窗口限流：按 user_id 维度，每分钟最多 RATE_LIMIT_PER_MINUTE 次。
 
     挂载在 chat / upload / reindex 等写接口；读接口（list / get）不挂以避免
-    前端列表 3s 轮询触发误伤。匿名 / API Key 入口的限流留给第 13 章 MCP。
+    前端列表 3s 轮询触发误伤。匿名 / API Key 入口的限流。
     """
     if not settings.rate_limit_enabled:
         return

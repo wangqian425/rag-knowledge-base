@@ -17,7 +17,7 @@ class RetrievedChunk:
     - 关键词路：ts_rank（无固定上界，相对比较有意义）
     - 混合路：RRF 融合分（参考 rrf_score 字段）
 
-    sources / vector_rank / keyword_rank / rrf_score 是第 6 章的调试字段，
+    sources / vector_rank / keyword_rank / rrf_score 是调试字段，
     用于让前端面板看清楚"这条引用从哪条路召回、各自第几名"。
     单路检索时只有该路的 rank 有值；混合检索后字段会同时填上。
     """

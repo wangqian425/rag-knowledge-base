@@ -597,7 +597,7 @@ class ChatService:
 
         与 stream_answer 的差异：
         - 不创建 conversation、不写 user / assistant 消息（MCP 调用不污染会话历史）
-        - chat_history 强制空：外部 Agent 自管多轮，第 8 章 contextualize 改写自动跳过
+        - chat_history 强制空：外部 Agent 自管多轮，contextualize 改写自动跳过
         - 把流式 token 聚合成完整 answer 后再做 verify_answer 校验
         - 异常**直接 raise**（不像评测吞掉），由 tool 层翻译成 ToolError 给 Agent
 
@@ -662,7 +662,7 @@ class ChatService:
 
         与 stream_answer 区别：
         - 不创建 conversation，不落 user/assistant 消息（评测不污染线上历史）
-        - chat_history 强制空：评测集每条独立，第 8 章 contextualize 改写自动跳过
+        - chat_history 强制空：评测集每条独立，contextualize 改写自动跳过
         - 把流式 token 聚合成完整 answer 后再做 verify_answer 校验
         - 失败时把 error_message 落到 EvaluationAnswer，由调用方决定怎么记录
         """

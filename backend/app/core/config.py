@@ -148,7 +148,7 @@ class Settings(BaseSettings):
     # 关掉后 enforce_rate_limit dependency 直接放行
     rate_limit_enabled: bool = True
     # 单用户每分钟最大写请求数（chat / 上传 / 重新索引共用一个窗口）
-    rate_limit_per_minute: int = 1
+    rate_limit_per_minute: int = 60
 
     @property
     def effective_rerank_api_key(self) -> str:

@@ -45,7 +45,6 @@ def upgrade() -> None:
         "ON document_chunks USING GIN (content_tsv)"
     )
     # 混合检索调试元数据落库：sources / vector_rank / keyword_rank / *_score / rrf_score
-    # 选 JSONB 而不是拆列，因为后续 reranker 章节还会继续往里加字段，schema 不稳定时
     # JSONB 一次到位；这些字段也不参与 SQL 过滤 / 聚合，没必要走列存
     op.add_column(
         "answer_citations",

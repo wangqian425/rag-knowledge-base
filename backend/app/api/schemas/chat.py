@@ -65,7 +65,7 @@ class ConversationListItem(BaseModel):
 
 
 class ConversationPage(BaseModel):
-    """会话列表分页响应。统一 page/page_size 风格，与第 3 章文档列表一致。"""
+    """会话列表分页响应。统一 page/page_size 风格，与文档列表一致。"""
 
     items: list[ConversationListItem]
     total: int
@@ -81,7 +81,7 @@ class RetrievalMeta(BaseModel):
     - vector_score：cosine similarity，绝对值有意义，做拒答阈值用
     - keyword_score：ts_rank，相对值，跨 query 不可比
     - rrf_score：两路融合分，仅在同一次检索内可比
-    - rerank_score：第 8 章 reranker 精排分（qwen3-rerank ∈ [0, 1]）；
+    - rerank_score：reranker 精排分（qwen3-rerank ∈ [0, 1]）；
       未开启 / 历史消息为 None
     """
 
@@ -157,7 +157,7 @@ class MessageRead(BaseModel):
     query_route: QueryRouteRead | None = None
     # Agentic RAG 决策轨迹；user / 旧消息 / 关闭 agent loop 时为 None
     agent_steps: list[AgentStep] | None = None
-    # 第 8 章 answer_verifier 校验结果；user / 旧消息 / 拒答路径为 None
+    # answer_verifier 校验结果；user / 旧消息 / 拒答路径为 None
     verify_result: VerifyResultRead | None = None
     # LangSmith trace_id；user / 旧消息 / 未启用观测时为 None
     trace_id: str | None = None

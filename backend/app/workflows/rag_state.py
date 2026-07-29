@@ -27,7 +27,7 @@ class RAGState(TypedDict, total=False):
     # load_context 产出
     chat_history: list[Message]
 
-    # normalize_query 产出（本章 = question）
+    # normalize_query 产出（query = question，可被重写/消岐）
     query: str
 
     # route_query 产出

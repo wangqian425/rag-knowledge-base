@@ -1,7 +1,7 @@
 services:
   postgres:
     # 自定义镜像：在 pgvector/pgvector:pg16 之上叠加 zhparser，
-    # 一次构建同时支持 pgvector（第 3 章）+ 中文全文检索（第 6 章）。
+    # 一次构建同时支持 pgvector+ 中文全文检索
     build:
       context: .
       dockerfile: postgres.Dockerfile

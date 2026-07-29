@@ -286,7 +286,7 @@ class DocumentChunk(Base):
     page_no: Mapped[int | None] = mapped_column(Integer, nullable=True)
     section_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
-    # md5(content)，第 12 章增量索引依据
+    # md5(content)，增量索引依据
     chunk_hash: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     extra_metadata: Mapped[dict] = mapped_column(
         "metadata", JSONB, nullable=False, default=dict

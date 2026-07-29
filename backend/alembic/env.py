@@ -27,7 +27,6 @@ config.set_main_option("sqlalchemy.url", settings.database_url)
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# 后续章节新增 ORM 模型时，确保它们被 import 到此处或 app/db/__init__.py，
 # 否则 autogenerate 检测不到表结构变化
 target_metadata = Base.metadata
 

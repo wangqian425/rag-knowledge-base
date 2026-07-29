@@ -1,7 +1,7 @@
 """腾讯云 COS 客户端封装。
 
 cos-python-sdk-v5 是同步 SDK；本项目要求 IO 一律 async，所以用 asyncio.to_thread
-把阻塞调用包成协程。后续章节再扩展 upload/download/get_url 等方法。
+把阻塞调用包成协程。再扩展 upload/download/get_url 等方法。
 """
 
 import asyncio

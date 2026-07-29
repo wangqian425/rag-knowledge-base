@@ -23,7 +23,7 @@ from app.core.redis import get_redis
 logger = get_logger(__name__)
 
 # 限流窗口固定 60 秒，配合 RATE_LIMIT_PER_MINUTE 形成"每分钟 N 次"语义
-_WINDOW_SECONDS = 60000
+_WINDOW_SECONDS = 60
 
 
 class RateLimiter:
